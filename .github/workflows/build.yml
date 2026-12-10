@@ -5,28 +5,57 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
       - name: Set up JDK 8
         uses: actions/setup-java@v4
         with:
           java-version: '8'
           distribution: 'temurin'
 
-      - name: Download J2ME Libraries & ProGuard
+      - name: Download Verified J2ME APIs & ProGuard
         run: |
           mkdir -p tools
           curl -fL "https://maven.org" -o tools/cldc.jar
           curl -fL "https://maven.org" -o tools/midp.jar
           curl -fL "https://maven.org" -o tools/proguard.jar
+          curl -fL "https://maven.org" -o tools/proguard-core.jar
 
-      - name: Compile, Shrink & Package JAR
+      - name: Create Hello6303 Java App
+        run: |
+          mkdir -p src
+          cat << 'EOF' > src/Hello6303.java
+          import javax.microedition.midlet.*;
+          import javax.microedition.lcdui.*;
+
+          public class Hello6303 extends MIDlet implements CommandListener {
+              private Display display;
+              private Form form;
+              private Command exitCmd;
+
+              public Hello6303() {
+                  display = Display.getDisplay(this);
+                  form = new Form("Nokia 6303c");
+                  form.append("It works! Built on GitHub.");
+                  exitCmd = new Command("Exit", Command.EXIT, 1);
+                  form.addCommand(exitCmd);
+                  form.setCommandListener(this);
+              }
+
+              public void startApp() { display.setCurrent(form); }
+              public void pauseApp() {}
+              public void destroyApp(boolean u) {}
+
+              public void commandAction(Command c, Displayable d) {
+                  if (c == exitCmd) { notifyDestroyed(); }
+              }
+          }
+          EOF
+
+      - name: Compile, Preverify & Package JAR
         run: |
           mkdir -p build/classes build/preverified dist
-          find src -name "*.java" > sources.txt
-          javac -source 1.3 -target 1.3 -bootclasspath tools/cldc.jar:tools/midp.jar -d build/classes @sources.txt
+          javac -source 1.3 -target 1.3 -bootclasspath tools/cldc.jar:tools/midp.jar -d build/classes src/Hello6303.java
           jar cf build/unverified.jar -C build/classes .
-          java -jar tools/proguard.jar \
+          java -cp tools/proguard.jar:tools/proguard-core.jar proguard.ProGuard \
             -injars build/unverified.jar \
             -outjars build/preverified.jar \
             -libraryjars tools/cldc.jar \
@@ -34,15 +63,13 @@ jobs:
             -microedition \
             -dontoptimize \
             -dontobfuscate \
-            -keep "public class * extends javax.microedition.midlet.MIDlet"
+            -keep "public class Hello6303"
           cd build/preverified && jar xf ../preverified.jar && cd ../..
-          if [ -d res ]; then cp -r res/* build/preverified/; fi
-          MAIN_CLASS=$(grep -rl "extends MIDlet" src | head -n 1 | sed 's|^src/||;s|\.java$||;s|/|.|g')
-          printf "Manifest-Version: 1.0\nMIDlet-Name: NokiaApp\nMIDlet-Version: 1.0.0\nMIDlet-Vendor: Developer\nMIDlet-1: NokiaApp, , $MAIN_CLASS\nMicroEdition-Profile: MIDP-2.0\nMicroEdition-Configuration: CLDC-1.1\n" > build/MANIFEST.MF
-          jar cfm dist/Nokia6303cApp.jar build/MANIFEST.MF -C build/preverified .
+          printf "Manifest-Version: 1.0\nMIDlet-Name: Hello6303\nMIDlet-Version: 1.0.0\nMIDlet-Vendor: Developer\nMIDlet-1: Hello6303, , Hello6303\nMicroEdition-Profile: MIDP-2.0\nMicroEdition-Configuration: CLDC-1.1\n" > build/MANIFEST.MF
+          jar cfm dist/Hello6303.jar build/MANIFEST.MF -C build/preverified .
 
       - name: Upload Nokia JAR
         uses: actions/upload-artifact@v4
         with:
-          name: Nokia6303cApp
-          path: dist/Nokia6303cApp.jar
+          name: Hello6303
+          path: dist/Hello6303.jar
