@@ -6,12 +6,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          java-version: '8'
-          distribution: 'temurin'
-      - run: chmod +x build.sh && ./build.sh
-      - uses: actions/upload-artifact@v4
+          node-version: '20'
+
+      - name: Set up JDK 8 & ProGuard
+        run: |
+          mkdir -p sdk
+          curl -L "https://adoptium.net" -o jdk8.tar.gz
+          tar -xzf jdk8.tar.gz -C sdk/
+          curl -L "https://github.com" -o proguard.tar.gz
+          tar -xzf proguard.tar.gz
+          cp proguard-7.4.2/lib/proguard.jar sdk/
+
+      - name: Build Nokia JAR
+        run: chmod +x build.sh && ./build.sh
+
+      - name: Upload Nokia JAR
+        uses: actions/upload-artifact@v4
         with:
           name: my-nokia-app
-          path: "**/*.jar"
+          path: "bin/*.jar"
